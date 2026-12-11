@@ -1,0 +1,23 @@
+import os
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from .database import Base, engine
+from .routers import health, auth, users, leaves, substitutions
+
+Base.metadata.create_all(bind=engine)
+
+app = FastAPI(title="Faculty Leave & Student Query Portal")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[os.getenv("CLIENT_URL", "http://localhost:5173")],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(health.router)
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(leaves.router)
+app.include_router(substitutions.router)
+# Next: queries, notifications routers
