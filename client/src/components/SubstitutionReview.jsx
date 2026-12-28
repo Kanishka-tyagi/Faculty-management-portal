@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import StatusBadge from "./StatusBadge";
 import ConfirmDialog from "./ConfirmDialog";
+import { Alert, Avatar, EmptyState, LoadingRows } from "./UiPrimitives";
+import { IconCheck, IconClose, IconSwap, IconUsers } from "./Icons";
 import api from "../api";
 
 const FILTERS = [
@@ -15,24 +17,33 @@ const errText = (err) => {
   return typeof d === "string" ? d : "Action failed.";
 };
 
-export default function SubstitutionReview() {
+export default function SubstitutionReview({ onChanged }) {
   const [filter, setFilter] = useState("PROPOSED");
   const [subs, setSubs] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
-  const [dialog, setDialog] = useState(null);   // { sub, action: "confirm" | "reject" }
-  const [change, setChange] = useState(null);   // { sub, candidates, chosen }
+  const [dialog, setDialog] = useState(null);
+  const [change, setChange] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
-      const { data } = await api.get("/api/substitutions", { params: filter ? { status: filter } : {} });
+      const { data } = await api.get("/api/substitutions", {
+        params: filter ? { status: filter } : {},
+      });
       setSubs(data);
     } catch (err) {
       setError(errText(err));
+    } finally {
+      setLoading(false);
     }
-  }
-  useEffect(() => { load(); }, [filter]);
+  }, [filter]);
+
+  useEffect(() => {
+    const t = setTimeout(() => { load(); }, 0);
+    return () => clearTimeout(t);
+  }, [load]);
 
   const info = (s) => `${s.subject_name} (${s.class_name}), period ${s.period} on ${s.date}`;
 
@@ -41,6 +52,7 @@ export default function SubstitutionReview() {
     try {
       await api.patch(`/api/substitutions/${sub.id}`, payload);
       setMsg(okMsg);
+      onChanged?.();
     } catch (err) {
       setError(errText(err));
     } finally {
@@ -69,75 +81,157 @@ export default function SubstitutionReview() {
         confirmed += data.confirmed; skipped += data.skipped.length;
       }
       setMsg(`${confirmed} confirmed${skipped ? `, ${skipped} skipped (no longer available, review them)` : ""}.`);
+      onChanged?.();
     } catch (err) {
       setError(errText(err));
     } finally {
-      setBusy(false); load();
+      setBusy(false);
+      load();
     }
   }
 
   const proposedCount = subs.filter((s) => s.status === "PROPOSED").length;
 
   return (
-    <div className="rounded-xl bg-white p-5 shadow">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">Lecture substitutions</h2>
-        <div className="flex flex-wrap items-center gap-1 text-sm">
-          {FILTERS.map((f) => (
-            <button key={f.label} onClick={() => setFilter(f.key)}
-              className={`rounded px-3 py-1 ${filter === f.key ? "bg-indigo-600 text-white" : "bg-slate-100"}`}>
-              {f.label}
-            </button>
-          ))}
-          {proposedCount > 0 && (
-            <button onClick={confirmAll} disabled={busy}
-              className="ml-2 rounded bg-green-600 px-3 py-1 text-white hover:bg-green-700 disabled:opacity-60">
-              Confirm all ({proposedCount})
-            </button>
-          )}
+    <div className="portal-card overflow-hidden">
+      {/* Header Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1">
+            {FILTERS.map((f) => (
+              <button
+                type="button"
+                key={f.label}
+                onClick={() => setFilter(f.key)}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                  filter === f.key
+                    ? "bg-white text-navy-900 shadow-xs"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 tabular-nums">
+            {subs.length}
+          </span>
         </div>
+
+        {proposedCount > 0 && (
+          <button
+            type="button"
+            onClick={confirmAll}
+            disabled={busy}
+            className="btn-success py-1.5 text-xs"
+          >
+            <IconCheck size={14} />
+            Confirm all ({proposedCount})
+          </button>
+        )}
       </div>
 
-      {error && <div className="mb-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-      {msg && <div className="mb-3 rounded bg-green-50 px-3 py-2 text-sm text-green-700">{msg}</div>}
+      {(error || msg) && (
+        <div className="space-y-2 px-5 pt-4">
+          {error && <Alert type="error" onDismiss={() => setError("")}>{error}</Alert>}
+          {msg && <Alert type="success" onDismiss={() => setMsg("")}>{msg}</Alert>}
+        </div>
+      )}
 
-      {subs.length === 0 ? (
-        <p className="text-sm text-slate-500">Nothing here.</p>
+      {loading ? (
+        <LoadingRows count={4} />
+      ) : subs.length === 0 ? (
+        <EmptyState
+          icon={<IconSwap size={24} />}
+          title="No substitutions here"
+          description={
+            filter === "PROPOSED"
+              ? "There are no auto-suggested substitutions awaiting confirmation."
+              : filter === "UNASSIGNED"
+              ? "Great news! Every affected lecture currently has cover assigned."
+              : "No substitution records match this filter."
+          }
+        />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b text-slate-500">
-              <tr><th className="py-2">Date</th><th>Lecture</th><th>Absent</th><th>Substitute</th><th>Status</th><th></th></tr>
+          <table className="portal-table">
+            <thead>
+              <tr>
+                <th>Date &amp; Period</th>
+                <th>Lecture</th>
+                <th>Absent Faculty</th>
+                <th>Substitute</th>
+                <th>Status</th>
+                <th className="text-right">Actions</th>
+              </tr>
             </thead>
             <tbody>
               {subs.map((s) => (
-                <tr key={s.id} className="border-b last:border-0">
-                  <td className="whitespace-nowrap py-2 pr-2">{s.date}<div className="text-xs text-slate-500">Period {s.period}</div></td>
-                  <td className="pr-2">{s.subject_name}<div className="text-xs text-slate-500">{s.class_name}</div></td>
-                  <td className="pr-2">{s.absent_faculty_name}</td>
-                  <td className="pr-2">
-                    {s.substitute_name || <span className="text-red-600">None available</span>}
-                    {s.substitute_name && s.status === "PROPOSED" && s.proposed_by_system &&
-                      <div className="text-xs text-slate-500">auto-suggested</div>}
-                  </td>
-                  <td className="pr-2"><StatusBadge status={s.status} /></td>
+                <tr key={s.id} className="hover:bg-slate-50/70">
                   <td className="whitespace-nowrap">
-                    {s.status === "PROPOSED" && (
-                      <button onClick={() => setDialog({ sub: s, action: "confirm" })}
-                        className="mr-1 rounded bg-green-600 px-2 py-1 text-white hover:bg-green-700">Confirm</button>
+                    <div className="font-semibold text-slate-800 tabular-nums">{s.date}</div>
+                    <span className="mt-0.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">
+                      Period {s.period}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="font-semibold text-slate-800">{s.subject_name}</div>
+                    <div className="text-xs text-slate-500">{s.class_name}</div>
+                  </td>
+                  <td>
+                    <div className="flex items-center gap-2">
+                      <Avatar name={s.absent_faculty_name} role="FACULTY" size="sm" />
+                      <span className="whitespace-nowrap text-slate-700">{s.absent_faculty_name}</span>
+                    </div>
+                  </td>
+                  <td>
+                    {s.substitute_name ? (
+                      <div>
+                        <span className="font-medium text-slate-800">{s.substitute_name}</span>
+                        {s.status === "PROPOSED" && s.proposed_by_system && (
+                          <span className="mt-0.5 block text-[11px] font-medium text-royal-600">
+                            Auto-suggested
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-xs font-semibold text-rose-600">None available</span>
                     )}
-                    {(s.status === "PROPOSED" || s.status === "UNASSIGNED" || s.status === "CONFIRMED") && (
-                      <button onClick={() => openChange(s)}
-                        className="mr-1 rounded bg-slate-200 px-2 py-1 hover:bg-slate-300">
-                        {s.status === "UNASSIGNED" ? "Assign" : "Change"}
-                      </button>
-                    )}
-                    {(s.status === "PROPOSED" || s.status === "CONFIRMED") && (
-                      <button onClick={() => setDialog({ sub: s, action: "reject" })}
-                        className="rounded bg-red-600 px-2 py-1 text-white hover:bg-red-700">
-                        {s.status === "CONFIRMED" ? "Cancel" : "Reject"}
-                      </button>
-                    )}
+                  </td>
+                  <td>
+                    <StatusBadge status={s.status} />
+                  </td>
+                  <td className="whitespace-nowrap text-right">
+                    <div className="inline-flex items-center gap-1.5">
+                      {s.status === "PROPOSED" && (
+                        <button
+                          type="button"
+                          onClick={() => setDialog({ sub: s, action: "confirm" })}
+                          className="btn-success px-2.5 py-1.5 text-xs"
+                        >
+                          <IconCheck size={13} />
+                          Confirm
+                        </button>
+                      )}
+                      {(s.status === "PROPOSED" || s.status === "UNASSIGNED" || s.status === "CONFIRMED") && (
+                        <button
+                          type="button"
+                          onClick={() => openChange(s)}
+                          className="btn-secondary px-2.5 py-1.5 text-xs"
+                        >
+                          {s.status === "UNASSIGNED" ? "Assign" : "Change"}
+                        </button>
+                      )}
+                      {(s.status === "PROPOSED" || s.status === "CONFIRMED") && (
+                        <button
+                          type="button"
+                          onClick={() => setDialog({ sub: s, action: "reject" })}
+                          className="btn-danger-outline"
+                        >
+                          {s.status === "CONFIRMED" ? "Cancel" : "Reject"}
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -149,51 +243,122 @@ export default function SubstitutionReview() {
       <ConfirmDialog
         open={!!dialog}
         title={dialog?.action === "confirm" ? "Confirm this substitution?" : "Remove this substitute?"}
-        message={dialog && (dialog.action === "confirm"
-          ? `${dialog.sub.substitute_name} will cover ${info(dialog.sub)} for ${dialog.sub.absent_faculty_name}. They will be notified.`
-          : `${info(dialog.sub)} will go back to unassigned.`)}
+        message={
+          dialog &&
+          (dialog.action === "confirm"
+            ? `${dialog.sub.substitute_name} will cover ${info(dialog.sub)} for ${dialog.sub.absent_faculty_name}. They will be notified.`
+            : `${info(dialog.sub)} will go back to unassigned.`)
+        }
         confirmLabel={dialog?.action === "confirm" ? "Yes, confirm" : "Yes, remove"}
         danger={dialog?.action === "reject"}
         busy={busy}
-        onConfirm={() => patch(dialog.sub, { action: dialog.action },
-          dialog.action === "confirm" ? "Substitution confirmed. Both faculty were notified." : "Substitute removed.")}
+        onConfirm={() =>
+          patch(
+            dialog.sub,
+            { action: dialog.action },
+            dialog.action === "confirm"
+              ? "Substitution confirmed. Both faculty were notified."
+              : "Substitute removed."
+          )
+        }
         onCancel={() => setDialog(null)}
       />
 
+      {/* Candidate Picker Modal */}
       {change && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-lg">
-            <h3 className="mb-1 text-lg font-semibold">{change.sub.status === "UNASSIGNED" ? "Assign" : "Change"} substitute</h3>
-            <p className="mb-3 text-sm text-slate-600">{info(change.sub)} (for {change.sub.absent_faculty_name})</p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/50 p-4 backdrop-blur-[2px] animate-fade-in">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl animate-scale-in"
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-royal-50 text-royal-700">
+                  <IconUsers size={19} />
+                </div>
+                <div>
+                  <h3 className="font-display text-base font-bold text-navy-900">
+                    {change.sub.status === "UNASSIGNED" ? "Assign" : "Change"} substitute
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {info(change.sub)} (for {change.sub.absent_faculty_name})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setChange(null)}
+                aria-label="Close"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <IconClose size={16} />
+              </button>
+            </div>
+
             {change.candidates.length === 0 ? (
-              <p className="mb-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                No faculty member is free for this period.
-              </p>
+              <Alert type="warning">No faculty member is free for this period.</Alert>
             ) : (
-              <div className="mb-3 max-h-60 space-y-1 overflow-y-auto">
-                {change.candidates.map((c) => (
-                  <label key={c.id} className={`flex cursor-pointer items-start gap-2 rounded border p-2 text-sm ${
-                    change.chosen === c.id ? "border-indigo-500 bg-indigo-50" : "border-slate-200"}`}>
-                    <input type="radio" name="cand" className="mt-1" checked={change.chosen === c.id}
-                      onChange={() => setChange({ ...change, chosen: c.id })} />
-                    <span>
-                      {c.name}
-                      <span className="block text-xs text-slate-500">
-                        {[c.owes_absent > 0 && `owes ${change.sub.absent_faculty_name} ${c.owes_absent}`,
-                          c.same_subject && "same subject",
-                          `${c.week_load} duties this week`].filter(Boolean).join(" · ")}
-                      </span>
-                    </span>
-                  </label>
-                ))}
+              <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                {change.candidates.map((c) => {
+                  const selected = change.chosen === c.id;
+                  return (
+                    <label
+                      key={c.id}
+                      className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm transition-all ${
+                        selected
+                          ? "border-royal-600 bg-royal-50/70 ring-1 ring-royal-600/20"
+                          : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="cand"
+                        className="accent-royal-700"
+                        checked={selected}
+                        onChange={() => setChange({ ...change, chosen: c.id })}
+                      />
+                      <Avatar name={c.name} role="FACULTY" size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-slate-800">{c.name}</p>
+                        <div className="mt-0.5 flex flex-wrap gap-1.5 text-[11px]">
+                          {c.owes_absent > 0 && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-800">
+                              Owes {c.owes_absent}
+                            </span>
+                          )}
+                          {c.same_subject && (
+                            <span className="rounded bg-teal-100 px-1.5 py-0.5 font-medium text-teal-800">
+                              Same subject
+                            </span>
+                          )}
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600 tabular-nums">
+                            {c.week_load} this week
+                          </span>
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
               </div>
             )}
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setChange(null)} className="rounded border border-slate-300 px-4 py-1.5 text-sm">Cancel</button>
-              <button disabled={busy || !change.chosen}
-                onClick={() => patch(change.sub, { action: "change", substitute_id: change.chosen },
-                  "Substitute assigned and confirmed. Both faculty were notified.")}
-                className="rounded bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
+
+            <div className="mt-5 flex justify-end gap-2.5">
+              <button type="button" onClick={() => setChange(null)} className="btn-secondary">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy || !change.chosen}
+                onClick={() =>
+                  patch(
+                    change.sub,
+                    { action: "change", substitute_id: change.chosen },
+                    "Substitute assigned and confirmed. Both faculty were notified."
+                  )
+                }
+                className="btn-primary"
+              >
                 {busy ? "Saving..." : "Assign & confirm"}
               </button>
             </div>

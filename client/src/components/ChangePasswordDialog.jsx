@@ -1,6 +1,8 @@
 import { useState } from "react";
 import api from "../api";
 import { errText, passwordProblem } from "../format";
+import { Alert } from "./UiPrimitives";
+import { IconClose, IconKey } from "./Icons";
 
 export default function ChangePasswordDialog({ onClose }) {
   const [f, setF] = useState({ current: "", next: "", again: "" });
@@ -8,7 +10,6 @@ export default function ChangePasswordDialog({ onClose }) {
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const input = "w-full rounded border border-slate-300 px-3 py-2 text-sm";
 
   async function submit(e) {
     e.preventDefault();
@@ -30,31 +31,96 @@ export default function ChangePasswordDialog({ onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <form onSubmit={submit} className="w-full max-w-sm rounded-xl bg-white p-5 text-slate-800 shadow-lg">
-        <h3 className="mb-3 text-lg font-semibold">Change password</h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/50 p-4 backdrop-blur-[2px] animate-fade-in">
+      <form
+        onSubmit={submit}
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-800 shadow-2xl animate-scale-in"
+      >
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-900/5 text-navy-900">
+              <IconKey size={19} />
+            </div>
+            <div>
+              <h3 className="font-display text-base font-bold text-navy-900">Change password</h3>
+              <p className="text-xs text-slate-500">Update your portal sign-in credentials</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close dialog"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            <IconClose size={16} />
+          </button>
+        </div>
+
         {done ? (
-          <>
-            <div className="mb-4 rounded bg-green-50 px-3 py-2 text-sm text-green-700">Your password was changed. Use it the next time you log in.</div>
-            <div className="flex justify-end"><button type="button" onClick={onClose} className="rounded bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white">Close</button></div>
-          </>
-        ) : (
-          <>
-            {error && <div className="mb-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
-            <label className="mb-1 block text-sm font-medium">Current password</label>
-            <input type="password" value={f.current} onChange={set("current")} autoComplete="current-password" className={`${input} mb-3`} />
-            <label className="mb-1 block text-sm font-medium">New password</label>
-            <input type="password" value={f.next} onChange={set("next")} autoComplete="new-password" className={`${input} mb-1`} />
-            <p className="mb-3 text-xs text-slate-500">At least 8 characters, with a letter and a number.</p>
-            <label className="mb-1 block text-sm font-medium">Repeat new password</label>
-            <input type="password" value={f.again} onChange={set("again")} autoComplete="new-password" className={`${input} mb-4`} />
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={onClose} className="rounded border border-slate-300 px-4 py-1.5 text-sm">Cancel</button>
-              <button disabled={busy} className="rounded bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-60">
-                {busy ? "Saving..." : "Change password"}
+          <div className="space-y-4">
+            <Alert type="success">
+              Your password has been updated successfully. Use your new password the next time you sign in.
+            </Alert>
+            <div className="flex justify-end">
+              <button type="button" onClick={onClose} className="btn-primary">
+                Done
               </button>
             </div>
-          </>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {error && <Alert type="error">{error}</Alert>}
+
+            <div>
+              <label className="portal-label">Current password</label>
+              <input
+                type="password"
+                value={f.current}
+                onChange={set("current")}
+                autoComplete="current-password"
+                placeholder="Enter current password"
+                className="portal-input"
+              />
+            </div>
+
+            <div>
+              <label className="portal-label">New password</label>
+              <input
+                type="password"
+                value={f.next}
+                onChange={set("next")}
+                autoComplete="new-password"
+                placeholder="Create a strong password"
+                className="portal-input"
+              />
+              <p className="mt-1.5 text-xs text-slate-500">
+                At least 8 characters, including one letter and one number.
+              </p>
+            </div>
+
+            <div>
+              <label className="portal-label">Confirm new password</label>
+              <input
+                type="password"
+                value={f.again}
+                onChange={set("again")}
+                autoComplete="new-password"
+                placeholder="Re-enter new password"
+                className="portal-input"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button type="button" onClick={onClose} className="btn-secondary">
+                Cancel
+              </button>
+              <button type="submit" disabled={busy} className="btn-primary">
+                {busy ? "Updating..." : "Update password"}
+              </button>
+            </div>
+          </div>
         )}
       </form>
     </div>

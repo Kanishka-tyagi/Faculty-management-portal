@@ -1,25 +1,33 @@
-const COLORS = {
+const CONFIG = {
   // leave
-  PENDING: "bg-amber-100 text-amber-800",
-  APPROVED: "bg-green-100 text-green-800",
-  REJECTED: "bg-red-100 text-red-800",
-  CANCELLED: "bg-slate-200 text-slate-700",
+  PENDING: { cls: "bg-amber-50 text-amber-800 ring-amber-200/80", dot: "bg-amber-500", label: "Pending" },
+  APPROVED: { cls: "bg-emerald-50 text-emerald-800 ring-emerald-200/80", dot: "bg-emerald-500", label: "Approved" },
+  REJECTED: { cls: "bg-rose-50 text-rose-800 ring-rose-200/80", dot: "bg-rose-500", label: "Rejected" },
+  CANCELLED: { cls: "bg-slate-100 text-slate-600 ring-slate-200", dot: "bg-slate-400", label: "Cancelled" },
   // substitutions
-  PROPOSED: "bg-amber-100 text-amber-800",
-  UNASSIGNED: "bg-red-100 text-red-800",
-  CONFIRMED: "bg-green-100 text-green-800",
+  PROPOSED: { cls: "bg-amber-50 text-amber-800 ring-amber-200/80", dot: "bg-amber-500", label: "Proposed" },
+  UNASSIGNED: { cls: "bg-rose-50 text-rose-800 ring-rose-200/80", dot: "bg-rose-500", label: "Unassigned" },
+  CONFIRMED: { cls: "bg-emerald-50 text-emerald-800 ring-emerald-200/80", dot: "bg-emerald-500", label: "Confirmed" },
   // queries
-  SUBMITTED: "bg-blue-100 text-blue-800",
-  IN_PROGRESS: "bg-amber-100 text-amber-800",
-  RESPONDED: "bg-green-100 text-green-800",
-  CLOSED: "bg-slate-200 text-slate-700",
-  WITHDRAWN: "bg-slate-200 text-slate-700",
+  SUBMITTED: { cls: "bg-blue-50 text-blue-800 ring-blue-200/80", dot: "bg-blue-500", label: "Submitted" },
+  IN_PROGRESS: { cls: "bg-amber-50 text-amber-800 ring-amber-200/80", dot: "bg-amber-500", label: "In Progress" },
+  RESPONDED: { cls: "bg-emerald-50 text-emerald-800 ring-emerald-200/80", dot: "bg-emerald-500", label: "Responded" },
+  CLOSED: { cls: "bg-slate-100 text-slate-600 ring-slate-200", dot: "bg-slate-400", label: "Closed" },
+  WITHDRAWN: { cls: "bg-slate-100 text-slate-600 ring-slate-200", dot: "bg-slate-400", label: "Withdrawn" },
 };
 
 export default function StatusBadge({ status }) {
+  const c = CONFIG[status] || {
+    cls: "bg-slate-100 text-slate-700 ring-slate-200",
+    dot: "bg-slate-400",
+    label: status?.replace(/_/g, " ") || "Unknown",
+  };
   return (
-    <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${COLORS[status] || "bg-slate-100"}`}>
-      {status.replace("_", " ")}
+    <span
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ring-1 ring-inset ${c.cls}`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${c.dot}`} aria-hidden="true" />
+      {c.label}
     </span>
   );
 }
