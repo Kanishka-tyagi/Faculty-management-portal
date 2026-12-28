@@ -3,6 +3,8 @@ import Layout from "../components/Layout";
 import StatusBadge from "../components/StatusBadge";
 import ConfirmDialog from "../components/ConfirmDialog";
 import SubstitutionReview from "../components/SubstitutionReview";
+import TimetableManager from "../components/TimetableManager";
+import QueriesPanel from "../components/QueriesPanel";
 import api from "../api";
 
 const TABS = [
@@ -11,7 +13,8 @@ const TABS = [
 ];
 
 export default function HodDashboard() {
-  const [view, setView] = useState("leaves");   // "leaves" | "subs"
+  const [view, setView] = useState("leaves");   // "leaves" | "subs" | "tt" | "queries"
+  const [openQuery, setOpenQuery] = useState(null);
   const [tab, setTab] = useState("PENDING");
   const [leaves, setLeaves] = useState([]);
   const [error, setError] = useState("");
@@ -57,10 +60,17 @@ export default function HodDashboard() {
 
   const approving = pending?.action === "approve";
 
+  // jump to the right tab when a notification is clicked
+  function goTo(n) {
+    if (n.type.startsWith("QUERY_")) { setView("queries"); setOpenQuery(n.ref_id); }
+    else if (n.type.startsWith("SUBSTITUTION_")) setView("subs");
+    else if (n.type === "LEAVE_REQUEST") { setView("leaves"); setTab("PENDING"); }
+  }
+
   return (
-    <Layout title="HOD / Admin Dashboard">
-      <div className="mb-4 flex gap-2 text-sm">
-        {[["leaves", "Leave requests"], ["subs", "Substitutions"]].map(([k, label]) => (
+    <Layout title="HOD / Admin Dashboard" onNotificationClick={goTo}>
+      <div className="mb-4 flex flex-wrap gap-2 text-sm">
+        {[["leaves", "Leave requests"], ["subs", "Substitutions"], ["tt", "Timetable"], ["queries", "Queries"]].map(([k, label]) => (
           <button key={k} onClick={() => setView(k)}
             className={`rounded-full px-4 py-1.5 font-medium ${view === k ? "bg-indigo-600 text-white" : "bg-white shadow"}`}>
             {label}
@@ -69,6 +79,8 @@ export default function HodDashboard() {
       </div>
 
       {view === "subs" && <SubstitutionReview />}
+      {view === "tt" && <TimetableManager />}
+      {view === "queries" && <QueriesPanel title="All queries" openId={openQuery} onOpened={() => setOpenQuery(null)} />}
 
       {view === "leaves" && (
       <div className="rounded-xl bg-white p-5 shadow">

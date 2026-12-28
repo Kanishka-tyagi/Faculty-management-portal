@@ -167,3 +167,30 @@ def release_confirmed(db: Session, sub: Substitution):
     adjust_balance(db, sub.absent_faculty_id, sub.substitute_id, -1)
     notify(db, sub.substitute_id, "SUBSTITUTION_CANCELLED",
            f"Your substitution duty ({describe(db, sub)}) was cancelled", sub.id)
+
+
+def cover_new_slot(db: Session, slot: TimetableSlot) -> int:
+    """A lecture was added/moved: if its faculty is on approved (current or future) leave
+    on matching dates, create substitution rows and proposals for them."""
+    leaves = db.scalars(select(Leave).where(
+        Leave.faculty_id == slot.faculty_id, Leave.status == "APPROVED",
+        Leave.end_date >= date.today())).all()
+    created = 0
+    for lv in leaves:
+        d = max(lv.start_date, date.today())
+        while d <= lv.end_date:
+            if d.isoweekday() == slot.day_of_week and not db.scalar(select(Substitution.id).where(
+                    Substitution.slot_id == slot.id, Substitution.date == d)):
+                sub = Substitution(leave_id=lv.id, slot_id=slot.id, date=d, period=slot.period,
+                                   absent_faculty_id=slot.faculty_id, status="UNASSIGNED")
+                db.add(sub)
+                db.flush()
+                auto_propose(db, sub)
+                created += 1
+            d += timedelta(days=1)
+    if created:
+        f = db.get(User, slot.faculty_id)
+        notify_role(db, HOD, "SUBSTITUTION_REVIEW",
+                    f"A lecture added for {f.name} falls in an approved leave: "
+                    f"{created} lecture(s) need cover review", slot.id)
+    return created

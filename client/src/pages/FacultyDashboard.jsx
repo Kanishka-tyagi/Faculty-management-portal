@@ -3,6 +3,7 @@ import Layout from "../components/Layout";
 import StatusBadge from "../components/StatusBadge";
 import DutiesCard from "../components/DutiesCard";
 import BalancesCard from "../components/BalancesCard";
+import QueriesPanel from "../components/QueriesPanel";
 import api from "../api";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -21,6 +22,7 @@ export default function FacultyDashboard() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
+  const [openQuery, setOpenQuery] = useState(null);
 
   async function loadLeaves() {
     try {
@@ -60,7 +62,8 @@ export default function FacultyDashboard() {
   }
 
   return (
-    <Layout title="Faculty Dashboard">
+    <Layout title="Faculty Dashboard"
+      onNotificationClick={(n) => { if (n.type.startsWith("QUERY_")) setOpenQuery(n.ref_id); }}>
       <div className="grid gap-4 md:grid-cols-5">
         <form onSubmit={submit} className="rounded-xl bg-white p-5 shadow md:col-span-2">
           <h2 className="mb-3 font-semibold">Apply for leave</h2>
@@ -117,6 +120,10 @@ export default function FacultyDashboard() {
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <DutiesCard />
         <BalancesCard />
+      </div>
+
+      <div className="mt-4">
+        <QueriesPanel title="Student queries" openId={openQuery} onOpened={() => setOpenQuery(null)} />
       </div>
     </Layout>
   );

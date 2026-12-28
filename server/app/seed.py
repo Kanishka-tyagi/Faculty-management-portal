@@ -34,6 +34,7 @@ def main():
     b = get_or_create_user(db, "Faculty B", "b@college.edu", "FACULTY")
     c = get_or_create_user(db, "Faculty C", "c@college.edu", "FACULTY")
     get_or_create_user(db, "Student One", "s1@college.edu", "STUDENT")
+    get_or_create_user(db, "Student Two", "s2@college.edu", "STUDENT")
 
     se = get_or_create_subject(db, "CS301", "Software Engineering")
     dbms = get_or_create_subject(db, "CS302", "Databases")

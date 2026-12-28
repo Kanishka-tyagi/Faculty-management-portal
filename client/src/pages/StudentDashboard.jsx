@@ -1,16 +1,13 @@
+import { useState } from "react";
 import Layout from "../components/Layout";
+import QueriesPanel from "../components/QueriesPanel";
 
 export default function StudentDashboard() {
+  const [openId, setOpenId] = useState(null);
   return (
-    <Layout title="Student Dashboard">
-      <div className="rounded-xl bg-white p-6 shadow">
-        <p className="mb-2 font-medium">Coming in the next sprints:</p>
-        <ul className="list-disc pl-5 text-slate-600">
-          <li>Submit an academic query</li>
-          <li>Track query status and responses</li>
-          <li>Notifications</li>
-        </ul>
-      </div>
+    <Layout title="Student Dashboard"
+      onNotificationClick={(n) => { if (n.type.startsWith("QUERY_")) setOpenId(n.ref_id); }}>
+      <QueriesPanel openId={openId} onOpened={() => setOpenId(null)} />
     </Layout>
   );
 }

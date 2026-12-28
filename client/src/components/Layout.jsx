@@ -1,7 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import NotificationBell from "./NotificationBell";
 
-export default function Layout({ title, children }) {
+export default function Layout({ title, onNotificationClick, children }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -11,7 +12,8 @@ export default function Layout({ title, children }) {
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
           <h1 className="text-lg font-semibold">{title}</h1>
           <div className="flex items-center gap-3 text-sm">
-            <span>{user?.name} ({user?.role})</span>
+            <span className="hidden sm:inline">{user?.name} ({user?.role})</span>
+            <NotificationBell onItemClick={onNotificationClick} />
             <button
               onClick={() => { logout(); navigate("/login"); }}
               className="rounded bg-white/20 px-3 py-1 hover:bg-white/30"

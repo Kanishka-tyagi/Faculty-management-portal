@@ -43,4 +43,4 @@ def test_role_restriction_403_for_student(client):
 def test_hod_can_list_users(client):
     token = login(client, "hod@college.edu").json()["token"]
     r = client.get("/api/users", headers={"Authorization": f"Bearer {token}"})
-    assert r.status_code == 200 and len(r.json()) == 5
+    assert r.status_code == 200 and len(r.json()) == 6

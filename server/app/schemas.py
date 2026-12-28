@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, model_validator, field_validator
+from .models import QUERY_CATEGORIES
 
 
 class LeaveCreate(BaseModel):
@@ -73,3 +74,120 @@ class BalanceOut(BaseModel):
     owed_to_id: int
     owed_to_name: str
     count: int
+
+
+class SubjectIn(BaseModel):
+    code: str = Field(min_length=2, max_length=20)
+    name: str = Field(min_length=2, max_length=100)
+    department: str | None = Field(default=None, max_length=50)
+
+
+class SubjectOut(BaseModel):
+    id: int
+    code: str
+    name: str
+    department: str | None = None
+
+
+class TimetableIn(BaseModel):
+    faculty_id: int
+    subject_id: int
+    day_of_week: int = Field(ge=1, le=7)     # 1 = Monday ... 7 = Sunday
+    period: int = Field(ge=1, le=10)
+    class_name: str = Field(min_length=1, max_length=30)
+    room: str | None = Field(default=None, max_length=30)
+
+
+class TimetablePatch(BaseModel):
+    faculty_id: int | None = None
+    subject_id: int | None = None
+    day_of_week: int | None = Field(default=None, ge=1, le=7)
+    period: int | None = Field(default=None, ge=1, le=10)
+    class_name: str | None = Field(default=None, min_length=1, max_length=30)
+    room: str | None = Field(default=None, max_length=30)
+
+
+class TimetableOut(BaseModel):
+    id: int
+    faculty_id: int
+    faculty_name: str
+    subject_id: int
+    subject_code: str
+    subject_name: str
+    day_of_week: int
+    period: int
+    class_name: str
+    room: str | None = None
+    substitutions_created: int | None = None  # set when the new slot fell inside an approved leave
+
+
+# ---------- student queries ----------
+class QueryCreate(BaseModel):
+    category: str
+    description: str = Field(min_length=10, max_length=1000)
+    subject_id: int | None = None
+    faculty_id: int | None = None   # optional: address a specific faculty member
+
+    @field_validator("category")
+    @classmethod
+    def valid_category(cls, v):
+        if v not in QUERY_CATEGORIES:
+            raise ValueError("Choose a valid category")
+        return v
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def strip_description(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+
+class ResponseCreate(BaseModel):
+    message: str = Field(min_length=2, max_length=1000)
+
+    @field_validator("message", mode="before")
+    @classmethod
+    def strip_message(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+
+class QueryAction(BaseModel):
+    action: Literal["withdraw", "close", "start", "assign"]
+    faculty_id: int | None = None
+
+
+class ResponseOut(BaseModel):
+    id: int
+    responder_id: int
+    responder_name: str
+    responder_role: str
+    message: str
+    created_at: datetime
+
+
+class QueryOut(BaseModel):
+    id: int
+    student_id: int
+    student_name: str
+    faculty_id: int | None = None
+    faculty_name: str | None = None
+    subject_id: int | None = None
+    subject_name: str | None = None
+    category: str
+    description: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+    response_count: int
+
+
+class QueryDetail(QueryOut):
+    responses: list[ResponseOut]
+
+
+class NotificationOut(BaseModel):
+    id: int
+    type: str
+    message: str
+    ref_id: int | None = None
+    is_read: bool
+    created_at: datetime

@@ -2,7 +2,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import Base, engine
-from .routers import health, auth, users, leaves, substitutions
+from .routers import health, auth, users, leaves, substitutions, timetable, queries, notifications
 
 Base.metadata.create_all(bind=engine)
 
@@ -20,4 +20,6 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(leaves.router)
 app.include_router(substitutions.router)
-# Next: queries, notifications routers
+app.include_router(timetable.router)
+app.include_router(queries.router)
+app.include_router(notifications.router)
