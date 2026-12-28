@@ -23,7 +23,7 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
     return {
         "token": create_token(user.id, user.role),
-        "user": {"id": user.id, "name": user.name, "role": user.role},
+        "user": {"id": user.id, "name": user.name, "role": user.role, "department": user.department},
     }
 
 

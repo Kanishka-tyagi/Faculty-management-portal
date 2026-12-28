@@ -2,7 +2,8 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import Base, engine
-from .routers import health, auth, users, leaves, substitutions, timetable, queries, notifications, reports
+from .routers import (health, auth, users, leaves, substitutions, timetable,
+                      queries, notifications, reports, calendar, attendance)
 
 Base.metadata.create_all(bind=engine)
 
@@ -24,3 +25,5 @@ app.include_router(timetable.router)
 app.include_router(queries.router)
 app.include_router(notifications.router)
 app.include_router(reports.router)
+app.include_router(calendar.router)
+app.include_router(attendance.router)

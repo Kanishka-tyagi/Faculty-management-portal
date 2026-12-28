@@ -15,6 +15,7 @@ import {
 import api from "../api";
 
 const ROLE_LABELS = {
+  SUPER_ADMIN: "Super Admin",
   HOD: "Head of Department",
   FACULTY: "Faculty Member",
   STUDENT: "Student",
@@ -77,7 +78,13 @@ export default function Layout({
         <nav className="flex-1 overflow-y-auto px-3 py-5" aria-label="Primary navigation">
           {!isCompact && (
             <div className="mb-2.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400/80">
-              {displayUser?.role === "HOD" ? "Administration" : displayUser?.role === "FACULTY" ? "Faculty Workspace" : "Student Portal"}
+              {displayUser?.role === "SUPER_ADMIN"
+                ? "University Admin"
+                : displayUser?.role === "HOD"
+                ? `${displayUser?.department || "Dept"} Administration`
+                : displayUser?.role === "FACULTY"
+                ? "Faculty Workspace"
+                : "Student Portal"}
             </div>
           )}
           <ul className="space-y-1">
@@ -217,9 +224,20 @@ export default function Layout({
               <IconMenu size={18} />
             </button>
             <div className="min-w-0">
-              <h1 className="truncate font-display text-base font-bold tracking-tight text-navy-900 sm:text-lg">
-                {title}
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="truncate font-display text-base font-bold tracking-tight text-navy-900 sm:text-lg">
+                  {title}
+                </h1>
+                {displayUser?.role === "SUPER_ADMIN" ? (
+                  <span className="hidden rounded-full bg-navy-900 px-2.5 py-0.5 text-[10px] font-semibold text-white sm:inline-flex">
+                    All Departments
+                  </span>
+                ) : displayUser?.department ? (
+                  <span className="hidden rounded-full bg-royal-50 px-2.5 py-0.5 text-[10px] font-semibold text-royal-800 ring-1 ring-inset ring-royal-200 sm:inline-flex">
+                    {displayUser.department} Dept
+                  </span>
+                ) : null}
+              </div>
               {subtitle && (
                 <p className="hidden truncate text-xs text-slate-500 sm:block">{subtitle}</p>
               )}

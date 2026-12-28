@@ -2,9 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import Session
 from ..database import get_db
-from ..deps import get_current_user, require_roles
+from ..deps import assert_same_department, get_current_user, require_roles, resolve_department
 from ..models import (Query as QueryRow, QueryResponse, Subject, User, utcnow,
-                      STUDENT, FACULTY, HOD, QUERY_STATUSES, QUERY_CATEGORIES)
+                      STUDENT, FACULTY, HOD, SUPER_ADMIN, QUERY_STATUSES, QUERY_CATEGORIES)
 from ..schemas import (QueryCreate, QueryOut, QueryDetail, ResponseCreate, ResponseOut, QueryAction)
 from ..services.notifications import notify, notify_role
 
@@ -40,12 +40,22 @@ def to_detail(db, q) -> QueryDetail:
 
 def load_for(db: Session, user: User, query_id: int) -> QueryRow:
     """Students see only their own queries; faculty see queries addressed to them plus
-    unaddressed ones; HOD sees all. Anything else is a 404 (we don't reveal it exists)."""
+    unaddressed ones in their department; HOD sees their department's queries; Super Admin sees all."""
     q = db.get(QueryRow, query_id)
-    allowed = q is not None and (
-        user.role == HOD
+    if q is None:
+        raise HTTPException(404, "Query not found")
+    student = db.get(User, q.student_id)
+    same_dept = (
+        user.role == SUPER_ADMIN
+        or (user.department and student and student.department == user.department)
+    )
+    allowed = (
+        user.role == SUPER_ADMIN
+        or (user.role == HOD and same_dept)
         or (user.role == STUDENT and q.student_id == user.id)
-        or (user.role == FACULTY and q.faculty_id in (None, user.id)))
+        or (user.role == FACULTY and q.faculty_id == user.id)
+        or (user.role == FACULTY and q.faculty_id is None and same_dept)
+    )
     if not allowed:
         raise HTTPException(404, "Query not found")
     return q
@@ -69,8 +79,13 @@ def submit_query(body: QueryCreate, db: Session = Depends(get_db),
         f = db.get(User, body.faculty_id)
         if f is None or f.role != FACULTY:
             raise HTTPException(422, "Faculty member not found")
-    if body.subject_id is not None and db.get(Subject, body.subject_id) is None:
-        raise HTTPException(422, "Subject not found")
+        assert_same_department(student, f.department, "faculty member")
+    if body.subject_id is not None:
+        subj = db.get(Subject, body.subject_id)
+        if subj is None:
+            raise HTTPException(422, "Subject not found")
+        if subj.department:
+            assert_same_department(student, subj.department, "subject")
 
     q = QueryRow(student_id=student.id, faculty_id=body.faculty_id, subject_id=body.subject_id,
                  category=body.category, description=body.description, status="SUBMITTED")
@@ -80,7 +95,8 @@ def submit_query(body: QueryCreate, db: Session = Depends(get_db),
     if q.faculty_id:
         notify(db, q.faculty_id, "QUERY_NEW", msg, q.id)
     else:
-        notify_role(db, HOD, "QUERY_NEW", msg + ", not addressed to anyone yet", q.id)
+        notify_role(db, HOD, "QUERY_NEW", msg + ", not addressed to anyone yet",
+                    q.id, department=student.department)
     db.commit()
     db.refresh(q)
     return to_out(db, q)
@@ -88,13 +104,27 @@ def submit_query(body: QueryCreate, db: Session = Depends(get_db),
 
 @router.get("", response_model=list[QueryOut])
 def list_queries(status_: str | None = Query(None, alias="status"), q: str | None = None,
+                 department: str | None = None,
                  db: Session = Depends(get_db),
                  user: User = Depends(get_current_user)):
-    stmt = select(QueryRow).order_by(QueryRow.updated_at.desc(), QueryRow.id.desc())
+    stmt = (
+        select(QueryRow)
+        .join(User, User.id == QueryRow.student_id)
+        .order_by(QueryRow.updated_at.desc(), QueryRow.id.desc())
+    )
     if user.role == STUDENT:
         stmt = stmt.where(QueryRow.student_id == user.id)
     elif user.role == FACULTY:
-        stmt = stmt.where(or_(QueryRow.faculty_id == user.id, QueryRow.faculty_id.is_(None)))
+        stmt = stmt.where(
+            or_(
+                QueryRow.faculty_id == user.id,
+                (QueryRow.faculty_id.is_(None)) & (User.department == user.department),
+            )
+        )
+    else:
+        dept = resolve_department(user, department)
+        if dept:
+            stmt = stmt.where(User.department == dept)
     if status_:
         if status_ not in QUERY_STATUSES:
             raise HTTPException(422, "Invalid status")
@@ -117,7 +147,6 @@ def add_response(query_id: int, body: ResponseCreate, db: Session = Depends(get_
     q = load_for(db, user, query_id)
 
     if user.role == STUDENT:
-        # a follow-up, only after staff have replied (also re-opens a closed query)
         if q.status not in ("RESPONDED", "CLOSED"):
             raise HTTPException(409, "You can add a follow-up after a faculty member has replied")
         touch(q, "IN_PROGRESS")
@@ -125,12 +154,12 @@ def add_response(query_id: int, body: ResponseCreate, db: Session = Depends(get_
         if q.faculty_id:
             notify(db, q.faculty_id, "QUERY_FOLLOWUP", msg, q.id)
         else:
-            notify_role(db, HOD, "QUERY_FOLLOWUP", msg, q.id)
+            notify_role(db, HOD, "QUERY_FOLLOWUP", msg, q.id, department=user.department)
     else:
         if q.status in ("CLOSED", "WITHDRAWN"):
             raise HTTPException(409, f"This query is {q.status.lower()}")
         if q.faculty_id is None and user.role == FACULTY:
-            q.faculty_id = user.id                       # first faculty to reply takes it
+            q.faculty_id = user.id
         touch(q, "RESPONDED")
         notify(db, q.student_id, "QUERY_RESPONSE",
                f"{user.name} responded to your query ({q.category})", q.id)
@@ -145,7 +174,7 @@ def add_response(query_id: int, body: ResponseCreate, db: Session = Depends(get_
 def act(query_id: int, body: QueryAction, db: Session = Depends(get_db),
         user: User = Depends(get_current_user)):
     q = load_for(db, user, query_id)
-    staff = user.role in (FACULTY, HOD)
+    staff = user.role in (FACULTY, HOD, SUPER_ADMIN)
 
     if body.action == "withdraw":
         if user.role != STUDENT:
@@ -175,13 +204,14 @@ def act(query_id: int, body: QueryAction, db: Session = Depends(get_db),
                f"{user.name} is looking into your query ({q.category})", q.id)
 
     else:  # assign
-        if user.role != HOD:
+        if user.role not in (HOD, SUPER_ADMIN):
             raise HTTPException(403, "Only the HOD can assign a query")
         if q.status in ("CLOSED", "WITHDRAWN"):
             raise HTTPException(409, f"This query is {q.status.lower()}")
         f = db.get(User, body.faculty_id) if body.faculty_id else None
         if f is None or f.role != FACULTY:
             raise HTTPException(422, "Choose a faculty member to assign")
+        assert_same_department(user, f.department, "faculty member")
         q.faculty_id = f.id
         touch(q)
         notify(db, f.id, "QUERY_ASSIGNED",

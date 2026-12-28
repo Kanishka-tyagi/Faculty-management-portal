@@ -32,4 +32,4 @@ export function AuthProvider({ children }) {
 export const useAuth = () => useContext(AuthContext);
 
 export const homeFor = (role) =>
-  ({ STUDENT: "/student", FACULTY: "/faculty", HOD: "/hod" }[role] || "/login");
+  ({ STUDENT: "/student", FACULTY: "/faculty", HOD: "/hod", SUPER_ADMIN: "/admin" }[role] || "/login");

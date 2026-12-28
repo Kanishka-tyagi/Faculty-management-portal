@@ -20,6 +20,7 @@ export default function App() {
           <Route path="/student" element={<ProtectedRoute roles={["STUDENT"]}><StudentDashboard /></ProtectedRoute>} />
           <Route path="/faculty" element={<ProtectedRoute roles={["FACULTY"]}><FacultyDashboard /></ProtectedRoute>} />
           <Route path="/hod" element={<ProtectedRoute roles={["HOD"]}><HodDashboard /></ProtectedRoute>} />
+          <Route path="/admin" element={<ProtectedRoute roles={["SUPER_ADMIN"]}><HodDashboard /></ProtectedRoute>} />
           <Route path="*" element={<Home />} />
         </Routes>
       </BrowserRouter>

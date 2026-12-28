@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import api from "../api";
+import { useAuth } from "../auth/AuthContext";
 import useDebounced from "../useDebounced";
 import { errText, makePassword, passwordProblem } from "../format";
 import { Alert, Avatar, EmptyState, LoadingRows } from "./UiPrimitives";
@@ -22,6 +23,7 @@ const ROLES = [
 ];
 
 const ROLE_CHIP = {
+  SUPER_ADMIN: "bg-royal-700 text-white ring-royal-700",
   HOD: "bg-navy-900/10 text-navy-900 ring-navy-900/15",
   FACULTY: "bg-teal-50 text-teal-800 ring-teal-200",
   STUDENT: "bg-royal-50 text-royal-800 ring-royal-200",
@@ -30,6 +32,8 @@ const ROLE_CHIP = {
 const EMPTY = { name: "", email: "", role: "FACULTY", department: "", password: "" };
 
 export default function UserManager({ onChanged }) {
+  const { user: currentUser } = useAuth();
+  const isSuperAdmin = currentUser?.role === "SUPER_ADMIN";
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -132,7 +136,11 @@ export default function UserManager({ onChanged }) {
           onClick={() => {
             setFormError("");
             setIssued(null);
-            setForm({ ...EMPTY, password: makePassword() });
+            setForm({
+              ...EMPTY,
+              department: isSuperAdmin ? "" : currentUser?.department || "",
+              password: makePassword(),
+            });
           }}
           className="btn-primary py-1.5 text-xs"
         >
@@ -335,6 +343,7 @@ export default function UserManager({ onChanged }) {
                     <option value="FACULTY">Faculty</option>
                     <option value="STUDENT">Student</option>
                     <option value="HOD">HOD</option>
+                    {isSuperAdmin && <option value="SUPER_ADMIN">Super Admin</option>}
                   </select>
                 </div>
                 <div>
@@ -342,6 +351,7 @@ export default function UserManager({ onChanged }) {
                   <input
                     value={form.department}
                     onChange={setF("department")}
+                    disabled={!isSuperAdmin}
                     placeholder="e.g. CSE"
                     className="portal-input"
                   />

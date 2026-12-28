@@ -7,16 +7,19 @@ import TimetableManager from "../components/TimetableManager";
 import QueriesPanel from "../components/QueriesPanel";
 import UserManager from "../components/UserManager";
 import ReportsPanel from "../components/ReportsPanel";
+import FacultyDirectoryPanel from "../components/FacultyDirectoryPanel";
+import CalendarPanel from "../components/CalendarPanel";
 import { DonutChart, GroupedBarChart, HorizontalBarList } from "../components/Charts";
 import { Alert, Avatar, EmptyState, LoadingRows, StatCard } from "../components/UiPrimitives";
 import { useAuth } from "../auth/AuthContext";
 import useDebounced from "../useDebounced";
-import { downloadCsv } from "../format";
+import { downloadCsv, fmt } from "../format";
 import api from "../api";
 import {
   IconAlertTriangle,
   IconArrowRight,
   IconBarChart,
+  IconBook,
   IconCalendar,
   IconCalendarClock,
   IconCheck,
@@ -61,6 +64,14 @@ const VIEW_META = {
     title: "User Management",
     subtitle: "Manage HOD, faculty, and student accounts and password resets",
   },
+  faculty: {
+    title: "Faculty Directory & Attendance",
+    subtitle: "Department statistics, faculty profiles, availability status, and daily attendance",
+  },
+  calendar: {
+    title: "Academic Calendar",
+    subtitle: "Manage holidays, examination schedules, meetings, and important deadlines",
+  },
   reports: {
     title: "Reports & Analytics",
     subtitle: "Department summaries and exportable faculty workload reports",
@@ -80,6 +91,8 @@ export default function HodDashboard() {
   const [leavesLoading, setLeavesLoading] = useState(false);
   const [summary, setSummary] = useState(null);
   const [workload, setWorkload] = useState([]);
+  const [deptStats, setDeptStats] = useState([]);
+  const [activity, setActivity] = useState([]);
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
   const [pending, setPending] = useState(null);
@@ -89,6 +102,8 @@ export default function HodDashboard() {
   const loadSummary = useCallback(() => {
     api.get("/api/reports/summary").then((r) => setSummary(r.data)).catch(() => {});
     api.get("/api/reports/faculty-workload").then((r) => setWorkload(r.data)).catch(() => {});
+    api.get("/api/reports/departments").then((r) => setDeptStats(r.data)).catch(() => {});
+    api.get("/api/reports/activity", { params: { limit: 6 } }).then((r) => setActivity(r.data)).catch(() => {});
   }, []);
 
   const loadLeaves = useCallback(async () => {
@@ -179,6 +194,8 @@ export default function HodDashboard() {
       badgeTone: (att?.unassigned_substitutions || 0) > 0 ? "red" : "amber",
     },
     { key: "tt", label: "Timetable", icon: <IconGrid size={18} /> },
+    { key: "faculty", label: "Faculty & Depts", icon: <IconBook size={18} /> },
+    { key: "calendar", label: "Calendar", icon: <IconCalendar size={18} /> },
     {
       key: "queries",
       label: "Queries",
@@ -202,7 +219,19 @@ export default function HodDashboard() {
     }
   }
 
-  const meta = VIEW_META[view] || VIEW_META.overview;
+  const isSuperAdmin = user?.role === "SUPER_ADMIN";
+  const baseMeta = VIEW_META[view] || VIEW_META.overview;
+  const meta =
+    view === "overview"
+      ? {
+          title: isSuperAdmin
+            ? "Super Admin Dashboard"
+            : `${user?.department ? `${user.department} ` : ""}HOD Dashboard`,
+          subtitle: isSuperAdmin
+            ? "University-wide overview across all departments, faculty, and timetables"
+            : `Department-scoped overview for ${user?.department || "your department"}`,
+        }
+      : baseMeta;
 
   const leaveChartData = summary
     ? [
@@ -515,14 +544,101 @@ export default function HodDashboard() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setView("users")}
+                    onClick={() => setView("faculty")}
                     className="btn-secondary justify-start px-3 py-1.5 text-xs"
                   >
-                    <IconUsers size={14} className="text-slate-500" />
-                    Manage users
+                    <IconBook size={14} className="text-slate-500" />
+                    Faculty &amp; depts
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* Department Breakdown & Recent Activity Feed */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="portal-card p-5">
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-navy-900">
+                    Department Overview
+                  </h3>
+                  <p className="text-xs text-slate-500">Faculty count &amp; weekly teaching hours</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setView("faculty")}
+                  className="text-xs font-semibold text-royal-700 hover:underline"
+                >
+                  Open directory
+                </button>
+              </div>
+              {deptStats.length === 0 ? (
+                <p className="text-sm text-slate-400">Loading departments...</p>
+              ) : (
+                <HorizontalBarList
+                  items={deptStats
+                    .filter((d) => d.department !== "Unassigned")
+                    .map((d, idx) => ({
+                      label: `${d.department} (${d.faculty_count} faculty · ${d.subject_count} subj.)`,
+                      value: d.weekly_hours,
+                      color: ["#1D4ED8", "#0D9488", "#0F1F3D", "#3B82F6"][idx % 4],
+                    }))}
+                  emptyText="No departments found."
+                />
+              )}
+            </div>
+
+            <div className="portal-card flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-navy-900">
+                    Recent Activity
+                  </h3>
+                  <p className="text-xs text-slate-500">Latest leaves, queries &amp; calendar updates</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setView("calendar")}
+                  className="text-xs font-semibold text-royal-700 hover:underline"
+                >
+                  Calendar
+                </button>
+              </div>
+              {activity.length === 0 ? (
+                <EmptyState icon={<IconClock size={18} />} title="No recent activity" />
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {activity.map((item) => (
+                    <li key={item.id} className="flex items-start gap-3 px-5 py-3 text-sm hover:bg-slate-50/70">
+                      <span
+                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                          item.type === "LEAVE"
+                            ? "bg-amber-50 text-amber-700"
+                            : item.type === "CALENDAR"
+                            ? "bg-teal-50 text-teal-700"
+                            : "bg-royal-50 text-royal-700"
+                        }`}
+                      >
+                        {item.type === "LEAVE" ? (
+                          <IconCalendarClock size={14} />
+                        ) : item.type === "CALENDAR" ? (
+                          <IconCalendar size={14} />
+                        ) : (
+                          <IconMessage size={14} />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-slate-800">{item.title}</p>
+                        <p className="truncate text-[11px] text-slate-500">{item.detail}</p>
+                      </div>
+                      <span className="shrink-0 text-[10px] text-slate-400 tabular-nums">
+                        {fmt(item.timestamp)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         </div>
@@ -531,6 +647,8 @@ export default function HodDashboard() {
       {/* OTHER MODULES */}
       {view === "subs" && <SubstitutionReview onChanged={loadSummary} />}
       {view === "tt" && <TimetableManager />}
+      {view === "faculty" && <FacultyDirectoryPanel />}
+      {view === "calendar" && <CalendarPanel />}
       {view === "users" && <UserManager onChanged={loadSummary} />}
       {view === "reports" && <ReportsPanel />}
       {view === "queries" && (

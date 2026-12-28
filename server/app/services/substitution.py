@@ -37,6 +37,9 @@ def ineligible_reason(db: Session, faculty_id: int | None, sub: Substitution) ->
         return "Substitute must be a faculty member"
     if f.id == sub.absent_faculty_id:
         return "The absent faculty cannot substitute for themselves"
+    absent = db.get(User, sub.absent_faculty_id)
+    if absent and absent.department and f.department and f.department.lower() != absent.department.lower():
+        return f"{f.name} belongs to another department ({f.department})"
     day = sub.date.isoweekday()
     if db.scalar(select(TimetableSlot.id).where(
             TimetableSlot.faculty_id == f.id, TimetableSlot.day_of_week == day,
@@ -70,7 +73,10 @@ def candidates_for(db: Session, sub: Substitution) -> list[dict]:
     wk_end = wk_start + timedelta(days=6)
 
     out = []
-    for f in db.scalars(select(User).where(User.role == FACULTY, User.id != absent.id)):
+    q_fac = select(User).where(User.role == FACULTY, User.id != absent.id)
+    if absent.department:
+        q_fac = q_fac.where(User.department == absent.department)
+    for f in db.scalars(q_fac):
         if ineligible_reason(db, f.id, sub):
             continue
         owes = db.scalar(select(SubstitutionBalance.count).where(

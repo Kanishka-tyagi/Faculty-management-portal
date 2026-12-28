@@ -115,6 +115,7 @@ class TimetableOut(BaseModel):
     subject_id: int
     subject_code: str
     subject_name: str
+    department: str | None = None
     day_of_week: int
     period: int
     class_name: str
@@ -207,7 +208,7 @@ def _check_new_password(v: str) -> str:
 class UserCreate(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     email: str = Field(min_length=5, max_length=150)
-    role: Literal["STUDENT", "FACULTY", "HOD"]
+    role: Literal["STUDENT", "FACULTY", "HOD", "SUPER_ADMIN"]
     department: str | None = Field(default=None, max_length=50)
     password: str = Field(min_length=8, max_length=128)
 
@@ -251,3 +252,47 @@ class PasswordChange(BaseModel):
     @classmethod
     def strong_password(cls, v):
         return _check_new_password(v)
+
+
+# ---------- extended features: calendar, attendance & faculty profile ----------
+class AcademicEventIn(BaseModel):
+    title: str = Field(min_length=2, max_length=120)
+    event_type: Literal["HOLIDAY", "EXAM", "EVENT", "DEADLINE"] = "EVENT"
+    start_date: date
+    end_date: date
+    description: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def check_dates(self):
+        if self.end_date < self.start_date:
+            raise ValueError("End date cannot be before start date")
+        return self
+
+
+class AcademicEventOut(BaseModel):
+    id: int
+    title: str
+    event_type: str
+    start_date: date
+    end_date: date
+    description: str | None = None
+    is_demo: bool = False
+    created_at: datetime
+
+
+class AttendanceIn(BaseModel):
+    faculty_id: int
+    date: date
+    status: Literal["PRESENT", "ABSENT", "ON_LEAVE"]
+    note: str | None = Field(default=None, max_length=200)
+
+
+class AttendanceOut(BaseModel):
+    id: int
+    faculty_id: int
+    faculty_name: str
+    department: str | None = None
+    date: date
+    status: str
+    note: str | None = None
+    is_demo: bool = False

@@ -9,7 +9,7 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 # Role / status values are plain strings to keep SQLite and Postgres happy.
-STUDENT, FACULTY, HOD = "STUDENT", "FACULTY", "HOD"
+STUDENT, FACULTY, HOD, SUPER_ADMIN = "STUDENT", "FACULTY", "HOD", "SUPER_ADMIN"
 LEAVE_STATUSES = ("PENDING", "APPROVED", "REJECTED", "CANCELLED")
 SUB_STATUSES = ("UNASSIGNED", "PROPOSED", "CONFIRMED", "CANCELLED")
 QUERY_STATUSES = ("SUBMITTED", "IN_PROGRESS", "RESPONDED", "CLOSED", "WITHDRAWN")
@@ -22,7 +22,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(100))
     email: Mapped[str] = mapped_column(String(150), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(200))
-    role: Mapped[str] = mapped_column(String(10))
+    role: Mapped[str] = mapped_column(String(15))
     department: Mapped[str | None] = mapped_column(String(50), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -127,4 +127,47 @@ class Notification(Base):
     message: Mapped[str] = mapped_column(Text)
     ref_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# ---------- extended faculty, attendance & academic calendar models ----------
+EVENT_TYPES = ("HOLIDAY", "EXAM", "EVENT", "DEADLINE")
+ATTENDANCE_STATUSES = ("PRESENT", "ABSENT", "ON_LEAVE")
+
+
+class FacultyProfile(Base):
+    """Extended profile details kept separate so existing users table needs no migration."""
+    __tablename__ = "faculty_profiles"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, index=True)
+    designation: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    qualification: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    specialization: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    office_room: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class AttendanceRecord(Base):
+    __tablename__ = "attendance_records"
+    __table_args__ = (UniqueConstraint("faculty_id", "date"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    faculty_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    date: Mapped[date] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(15), default="PRESENT")
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class AcademicEvent(Base):
+    __tablename__ = "academic_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(120))
+    event_type: Mapped[str] = mapped_column(String(20), default="EVENT")
+    start_date: Mapped[date] = mapped_column(Date, index=True)
+    end_date: Mapped[date] = mapped_column(Date)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

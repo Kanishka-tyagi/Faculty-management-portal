@@ -4,6 +4,8 @@ import StatusBadge from "../components/StatusBadge";
 import DutiesCard from "../components/DutiesCard";
 import BalancesCard from "../components/BalancesCard";
 import QueriesPanel from "../components/QueriesPanel";
+import CalendarPanel from "../components/CalendarPanel";
+import TimetableManager from "../components/TimetableManager";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { Alert, EmptyState, LoadingRows, StatCard } from "../components/UiPrimitives";
 import { useAuth } from "../auth/AuthContext";
@@ -15,6 +17,7 @@ import {
   IconCheckCircle,
   IconClock,
   IconDashboard,
+  IconGrid,
   IconMessage,
   IconScale,
   IconSend,
@@ -33,8 +36,10 @@ function errorText(err) {
 
 const VIEW_META = {
   overview: { title: "Faculty Dashboard", subtitle: "Overview of your leave requests, substitution duties, and student queries" },
+  timetable: { title: "My Timetable", subtitle: "Your assigned weekly and daily lecture schedule" },
   leaves: { title: "Leave Management", subtitle: "Apply for leave and track approval decisions" },
   duties: { title: "Substitution Duties & Balance", subtitle: "View upcoming cover lectures and payback balances" },
+  calendar: { title: "Academic Calendar", subtitle: "Upcoming holidays, exams, meetings, and deadlines" },
   queries: { title: "Student Queries", subtitle: "Respond to academic questions addressed to you" },
 };
 
@@ -134,6 +139,7 @@ export default function FacultyDashboard() {
 
   const navItems = [
     { key: "overview", label: "Overview", icon: <IconDashboard size={18} /> },
+    { key: "timetable", label: "My Timetable", icon: <IconGrid size={18} /> },
     {
       key: "leaves",
       label: "Leave Management",
@@ -147,6 +153,11 @@ export default function FacultyDashboard() {
       icon: <IconSwap size={18} />,
       badge: duties.length,
       badgeTone: "amber",
+    },
+    {
+      key: "calendar",
+      label: "Calendar",
+      icon: <IconCalendar size={18} />,
     },
     {
       key: "queries",
@@ -435,6 +446,10 @@ export default function FacultyDashboard() {
           </div>
         </div>
       )}
+
+      {view === "timetable" && <TimetableManager readOnly />}
+
+      {view === "calendar" && <CalendarPanel readOnly />}
 
       {view === "queries" && (
         <QueriesPanel
