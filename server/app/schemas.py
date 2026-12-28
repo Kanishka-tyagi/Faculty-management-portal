@@ -1,4 +1,5 @@
 from datetime import date, datetime
+import re
 from typing import Literal
 from pydantic import BaseModel, Field, model_validator, field_validator
 from .models import QUERY_CATEGORIES
@@ -191,3 +192,62 @@ class NotificationOut(BaseModel):
     ref_id: int | None = None
     is_read: bool
     created_at: datetime
+
+
+# ---------- user management and passwords
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _check_new_password(v: str) -> str:
+    if not (any(c.isalpha() for c in v) and any(c.isdigit() for c in v)):
+        raise ValueError("Password must contain at least one letter and one number")
+    return v
+
+
+class UserCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(min_length=5, max_length=150)
+    role: Literal["STUDENT", "FACULTY", "HOD"]
+    department: str | None = Field(default=None, max_length=50)
+    password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("name", "department", mode="before")
+    @classmethod
+    def strip_text(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def clean_email(cls, v):
+        return v.strip().lower() if isinstance(v, str) else v
+
+    @field_validator("email")
+    @classmethod
+    def valid_email(cls, v):
+        if not _EMAIL_RE.match(v):
+            raise ValueError("Enter a valid email address")
+        return v
+
+    @field_validator("password")
+    @classmethod
+    def strong_password(cls, v):
+        return _check_new_password(v)
+
+
+class PasswordReset(BaseModel):
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def strong_password(cls, v):
+        return _check_new_password(v)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def strong_password(cls, v):
+        return _check_new_password(v)

@@ -3,6 +3,7 @@ import api from "../api";
 import { useAuth } from "../auth/AuthContext";
 import StatusBadge from "./StatusBadge";
 import QueryThread from "./QueryThread";
+import useDebounced from "../useDebounced";
 import { fmt, errText } from "../format";
 
 const FILTERS = [["", "All"], ["SUBMITTED", "New"], ["IN_PROGRESS", "In progress"], ["RESPONDED", "Responded"], ["CLOSED", "Closed"]];
@@ -88,6 +89,8 @@ export default function QueriesPanel({ openId, onOpened, title = "Queries" }) {
   const { user } = useAuth();
   const student = user.role === "STUDENT";
   const [filter, setFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const dSearch = useDebounced(search);
   const [rows, setRows] = useState([]);
   const [threadId, setThreadId] = useState(null);
   const [creating, setCreating] = useState(false);
@@ -96,12 +99,12 @@ export default function QueriesPanel({ openId, onOpened, title = "Queries" }) {
 
   const load = useCallback(async () => {
     try {
-      const { data } = await api.get("/api/queries", { params: filter ? { status: filter } : {} });
+      const { data } = await api.get("/api/queries", { params: { ...(filter ? { status: filter } : {}), ...(dSearch ? { q: dSearch } : {}) } });
       setRows(data);
     } catch (err) {
       setError(errText(err));
     }
-  }, [filter]);
+  }, [filter, dSearch]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -113,6 +116,8 @@ export default function QueriesPanel({ openId, onOpened, title = "Queries" }) {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">{student ? "My queries" : title}</h2>
         <div className="flex flex-wrap items-center gap-1 text-sm">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search queries"
+            className="mr-1 rounded border border-slate-300 px-3 py-1" />
           {FILTERS.map(([k, label]) => (
             <button key={label} onClick={() => setFilter(k)}
               className={`rounded px-3 py-1 ${filter === k ? "bg-indigo-600 text-white" : "bg-slate-100"}`}>{label}</button>

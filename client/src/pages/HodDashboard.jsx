@@ -5,6 +5,10 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import SubstitutionReview from "../components/SubstitutionReview";
 import TimetableManager from "../components/TimetableManager";
 import QueriesPanel from "../components/QueriesPanel";
+import UserManager from "../components/UserManager";
+import ReportsPanel from "../components/ReportsPanel";
+import useDebounced from "../useDebounced";
+import { downloadCsv } from "../format";
 import api from "../api";
 
 const TABS = [
@@ -16,6 +20,10 @@ export default function HodDashboard() {
   const [view, setView] = useState("leaves");   // "leaves" | "subs" | "tt" | "queries"
   const [openQuery, setOpenQuery] = useState(null);
   const [tab, setTab] = useState("PENDING");
+  const [search, setSearch] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const dSearch = useDebounced(search);
   const [leaves, setLeaves] = useState([]);
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
@@ -25,14 +33,20 @@ export default function HodDashboard() {
 
   async function load() {
     try {
-      const { data } = await api.get("/api/leaves", { params: tab ? { status: tab } : {} });
+      const params = {};
+      if (tab) params.status = tab;
+      if (dSearch) params.q = dSearch;
+      if (dateFrom) params.date_from = dateFrom;
+      if (dateTo) params.date_to = dateTo;
+      const { data } = await api.get("/api/leaves", { params });
       setLeaves(data);
-    } catch {
-      setError("Could not load leave requests.");
+      setError("");
+    } catch (err) {
+      setError(err.response?.status === 422 ? "The From date cannot be after the To date." : "Could not load leave requests.");
     }
   }
 
-  useEffect(() => { load(); }, [tab]);
+  useEffect(() => { load(); }, [tab, dSearch, dateFrom, dateTo]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   function ask(leave, action) {
     setNote(""); setError(""); setMsg("");
@@ -70,7 +84,7 @@ export default function HodDashboard() {
   return (
     <Layout title="HOD / Admin Dashboard" onNotificationClick={goTo}>
       <div className="mb-4 flex flex-wrap gap-2 text-sm">
-        {[["leaves", "Leave requests"], ["subs", "Substitutions"], ["tt", "Timetable"], ["queries", "Queries"]].map(([k, label]) => (
+        {[["leaves", "Leave requests"], ["subs", "Substitutions"], ["tt", "Timetable"], ["queries", "Queries"], ["users", "Users"], ["reports", "Reports"]].map(([k, label]) => (
           <button key={k} onClick={() => setView(k)}
             className={`rounded-full px-4 py-1.5 font-medium ${view === k ? "bg-indigo-600 text-white" : "bg-white shadow"}`}>
             {label}
@@ -80,11 +94,13 @@ export default function HodDashboard() {
 
       {view === "subs" && <SubstitutionReview />}
       {view === "tt" && <TimetableManager />}
+      {view === "users" && <UserManager />}
+      {view === "reports" && <ReportsPanel />}
       {view === "queries" && <QueriesPanel title="All queries" openId={openQuery} onOpened={() => setOpenQuery(null)} />}
 
       {view === "leaves" && (
       <div className="rounded-xl bg-white p-5 shadow">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Leave requests</h2>
           <div className="flex gap-1 text-sm">
             {TABS.map((t) => (
@@ -94,6 +110,22 @@ export default function HodDashboard() {
               </button>
             ))}
           </div>
+        </div>
+
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search faculty or reason"
+            className="rounded border border-slate-300 px-3 py-1.5" />
+          <label className="text-slate-500">From</label>
+          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="rounded border border-slate-300 px-2 py-1" />
+          <label className="text-slate-500">To</label>
+          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="rounded border border-slate-300 px-2 py-1" />
+          {(search || dateFrom || dateTo) && (
+            <button onClick={() => { setSearch(""); setDateFrom(""); setDateTo(""); }} className="rounded bg-slate-100 px-3 py-1">Clear</button>
+          )}
+          <button disabled={!leaves.length} onClick={() => downloadCsv("leave-requests.csv", [
+              { key: "faculty_name", label: "Faculty" }, { key: "start_date", label: "From" }, { key: "end_date", label: "To" },
+              { key: "reason", label: "Reason" }, { key: "status", label: "Status" }, { key: "decision_note", label: "HOD note" }], leaves)}
+            className="ml-auto rounded bg-slate-800 px-3 py-1 text-white disabled:opacity-50">Download CSV</button>
         </div>
 
         {error && <div className="mb-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}

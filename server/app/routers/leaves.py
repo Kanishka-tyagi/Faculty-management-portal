@@ -1,5 +1,6 @@
+from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, or_
 from sqlalchemy.orm import Session
 from ..database import get_db
 from ..deps import get_current_user, require_roles
@@ -46,19 +47,45 @@ def apply_leave(body: LeaveCreate, db: Session = Depends(get_db),
 
 
 @router.get("", response_model=list[LeaveOut])
-def list_leaves(status_: str | None = Query(None, alias="status"),
-                db: Session = Depends(get_db),
-                user: User = Depends(get_current_user)):
+def list_leaves(status_: str | None = Query(None, alias="status"), q: str | None = None,
+                date_from: date | None = None, date_to: date | None = None,
+                db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if user.role not in (FACULTY, HOD):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not allowed for your role")
-    stmt = select(Leave).order_by(Leave.created_at.desc())
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(422, "date_from cannot be after date_to")
+    stmt = select(Leave).join(User, User.id == Leave.faculty_id).order_by(Leave.created_at.desc(), Leave.id.desc())
     if user.role == FACULTY:
         stmt = stmt.where(Leave.faculty_id == user.id)  # faculty see only their own
     if status_:
         if status_ not in LEAVE_STATUSES:
             raise HTTPException(422, "Invalid status")
         stmt = stmt.where(Leave.status == status_)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(or_(User.name.ilike(like), Leave.reason.ilike(like)))
+    if date_from:                                   # leaves that overlap the range
+        stmt = stmt.where(Leave.end_date >= date_from)
+    if date_to:
+        stmt = stmt.where(Leave.start_date <= date_to)
     return [to_out(l) for l in db.scalars(stmt)]
+
+
+@router.post("/{leave_id}/cancel", response_model=LeaveOut)
+def cancel_leave(leave_id: int, db: Session = Depends(get_db),
+                 user: User = Depends(require_roles(FACULTY))):
+    leave = db.get(Leave, leave_id)
+    if leave is None or leave.faculty_id != user.id:      # not yours = not found
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Leave request not found")
+    if leave.status != "PENDING":
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"Only a pending request can be cancelled (this one is {leave.status.lower()})")
+    leave.status = "CANCELLED"
+    notify_role(db, HOD, "LEAVE_CANCELLED",
+                f"{user.name} cancelled their leave request {leave.start_date} to {leave.end_date}", leave.id)
+    db.commit()
+    db.refresh(leave)
+    return to_out(leave)
 
 
 @router.patch("/{leave_id}", response_model=LeaveOut)

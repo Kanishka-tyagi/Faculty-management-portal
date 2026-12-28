@@ -87,7 +87,8 @@ def submit_query(body: QueryCreate, db: Session = Depends(get_db),
 
 
 @router.get("", response_model=list[QueryOut])
-def list_queries(status_: str | None = Query(None, alias="status"), db: Session = Depends(get_db),
+def list_queries(status_: str | None = Query(None, alias="status"), q: str | None = None,
+                 db: Session = Depends(get_db),
                  user: User = Depends(get_current_user)):
     stmt = select(QueryRow).order_by(QueryRow.updated_at.desc(), QueryRow.id.desc())
     if user.role == STUDENT:
@@ -98,7 +99,11 @@ def list_queries(status_: str | None = Query(None, alias="status"), db: Session 
         if status_ not in QUERY_STATUSES:
             raise HTTPException(422, "Invalid status")
         stmt = stmt.where(QueryRow.status == status_)
-    return [to_out(db, q) for q in db.scalars(stmt)]
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(or_(QueryRow.description.ilike(like), QueryRow.category.ilike(like),
+                              QueryRow.student_id.in_(select(User.id).where(User.name.ilike(like)))))
+    return [to_out(db, row) for row in db.scalars(stmt)]
 
 
 @router.get("/{query_id}", response_model=QueryDetail)

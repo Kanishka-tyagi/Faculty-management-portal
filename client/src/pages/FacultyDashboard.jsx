@@ -4,6 +4,7 @@ import StatusBadge from "../components/StatusBadge";
 import DutiesCard from "../components/DutiesCard";
 import BalancesCard from "../components/BalancesCard";
 import QueriesPanel from "../components/QueriesPanel";
+import ConfirmDialog from "../components/ConfirmDialog";
 import api from "../api";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -23,6 +24,7 @@ export default function FacultyDashboard() {
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
   const [openQuery, setOpenQuery] = useState(null);
+  const [cancelTarget, setCancelTarget] = useState(null);
 
   async function loadLeaves() {
     try {
@@ -34,6 +36,21 @@ export default function FacultyDashboard() {
   }
 
   useEffect(() => { loadLeaves(); }, []);
+
+  async function cancelLeave() {
+    setError(""); setSuccess(""); setLoading(true);
+    try {
+      await api.post(`/api/leaves/${cancelTarget.id}/cancel`);
+      setSuccess("Your leave request was cancelled.");
+      loadLeaves();
+    } catch (err) {
+      setError(errorText(err));
+      loadLeaves();
+    } finally {
+      setLoading(false);
+      setCancelTarget(null);
+    }
+  }
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
@@ -97,7 +114,7 @@ export default function FacultyDashboard() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b text-slate-500">
-                  <tr><th className="py-2">Dates</th><th>Reason</th><th>Status</th></tr>
+                  <tr><th className="py-2">Dates</th><th>Reason</th><th>Status</th><th></th></tr>
                 </thead>
                 <tbody>
                   {leaves.map((l) => (
@@ -108,6 +125,11 @@ export default function FacultyDashboard() {
                         {l.decision_note && <div className="text-xs text-slate-500">HOD: {l.decision_note}</div>}
                       </td>
                       <td><StatusBadge status={l.status} /></td>
+                      <td className="pl-2 text-right">
+                        {l.status === "PENDING" && (
+                          <button onClick={() => setCancelTarget(l)} className="rounded border border-red-300 px-2 py-0.5 text-xs text-red-600 hover:bg-red-50">Cancel</button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -125,6 +147,13 @@ export default function FacultyDashboard() {
       <div className="mt-4">
         <QueriesPanel title="Student queries" openId={openQuery} onOpened={() => setOpenQuery(null)} />
       </div>
+      <ConfirmDialog
+        open={!!cancelTarget}
+        title="Cancel this leave request?"
+        message={cancelTarget && `${cancelTarget.start_date} to ${cancelTarget.end_date}. The HOD will be told, and you can apply again.`}
+        confirmLabel="Yes, cancel it" danger busy={loading}
+        onConfirm={cancelLeave} onCancel={() => setCancelTarget(null)}
+      />
     </Layout>
   );
 }
