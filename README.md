@@ -142,7 +142,7 @@ Open the following URL in your browser:
 http://localhost:8000/docs
 ```
 
-###  rontend (second terminal)
+###  Frontend (second terminal)
 
 ```bash
 cd client
