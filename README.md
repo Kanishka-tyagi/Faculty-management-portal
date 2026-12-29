@@ -44,19 +44,15 @@ The system provides separate dashboards and role-based access for Students, Facu
 - Search and filter leave records.
 - Download reports in CSV format.
 
-## Technology Stack
+## Tech stack
 
-**Backend**
-- Python
-- FastAPI
-- Uvicorn
-- Pytest
-
-**Frontend**
-- Web-based user interface.
-
-**API Documentation**
-- Swagger UI (FastAPI)
+| Part | Technology |
+|---|---|
+| Frontend | React (Vite), Tailwind CSS, React Router, Axios |
+| Backend | Python, FastAPI, SQLAlchemy |
+| Database | SQLite for local use (switch to PostgreSQL with `DATABASE_URL` when deploying) |
+| Security | bcrypt password hashing, JWT tokens, role-based access on every endpoint |
+| Tests | pytest with the FastAPI test client |
 
 ## Project Setup & Installation
 
@@ -113,7 +109,7 @@ source venv/Scripts/activate
 Install all required Python packages:
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 ### 6. Initialize / Seed the Database
@@ -127,7 +123,7 @@ python -m app.seed
 ### 7. Start the FastAPI Server
 
 ```bash
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload
 ```
 
 The backend server will start locally at:
@@ -146,6 +142,19 @@ Open the following URL in your browser:
 http://localhost:8000/docs
 ```
 
+###  rontend (second terminal)
+
+```bash
+cd client
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. The client reads the API address from `client/.env`:
+
+```
+VITE_API_URL=http://localhost:8000
+```
 ## Demo Login Credentials
 
 The following accounts are available for testing the application.
@@ -173,15 +182,21 @@ New passwords must satisfy the following conditions:
 
 Users can change their passwords using the **Change Password** option available in the application header.
 
-## Running Tests
-
-To execute the backend test suite, run:
+## Testing
 
 ```bash
-pytest
+cd server
+python -m pytest -q
 ```
 
 This runs the available automated tests for the application.
+
+**Load and stress test.** With the server running, in a second terminal:
+
+```bash
+python load_login.py 1 10 25 50      # load test
+python load_login.py 75 100 200      # stress test
+```
 
 ## Project Objectives
 
@@ -202,6 +217,14 @@ The main objectives of this project are:
 | Faculty | Apply for leave, view leave status, manage pending requests, view substitution duties, and respond to assigned queries. |
 | HOD / Admin | Manage users, approve/reject leave, assign substitute faculty, monitor queries, and generate reports. |
 
+## Known limitations
+
+- No rate limiting on login.
+- Changing a password does not sign out other devices, because sessions are tokens.
+- Notifications are in-app only (email is optional and not built).
+- Users can be created and have passwords reset, but not disabled or deleted.
+- The screens are tested by hand; the automated tests cover the API.
+  
 ## Future Scope
 
 - Integration with institutional email or SMS notifications.
